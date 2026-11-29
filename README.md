@@ -4,6 +4,7 @@ A lightweight Flask + SQLite productivity workspace for tasks, study notes, code
 
 ## Highlights
 
+- Node-based directory view for easy navigation and quick note access.
 - Task filters for All, Active, Today, Overdue, and Completed
 - Search across tasks, text notes, code, and image filenames (`Ctrl/⌘ + K`)
 - Task priority, due date, details, colours, and one-click completion
