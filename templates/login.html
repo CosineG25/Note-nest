@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block title %}Log in · Note-Nest{% endblock %}
+{% block body %}
+<div class="auth-page">
+  <div class="auth-card">
+    <div class="auth-brand">
+      <span class="brand-dot brand-dot--yellow"></span>
+      <span class="brand-dot brand-dot--pink"></span>
+      <span class="brand-dot brand-dot--blue"></span>
+      <h1>Note-Nest</h1>
+    </div>
+    <p class="auth-sub">Tasks, notes, code, and images — one simple workspace.</p>
+
+    {% if error %}
+      <p class="auth-msg auth-msg--error">{{ error }}</p>
+    {% endif %}
+
+    <form method="POST" action="{{ url_for('login') }}" class="auth-form">
+      <label>Username
+        <input type="text" name="username" autocomplete="username" required autofocus>
+      </label>
+      <label>Password
+        <input type="password" name="password" autocomplete="current-password" required>
+      </label>
+      <button type="submit" class="btn btn--primary">Log in</button>
+    </form>
+    <p class="auth-demo">Demo login: <strong>admin</strong> / <strong>admin123</strong></p>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,388 @@
+{% extends "base.html" %}
+{% block title %}Workspace · Note-Nest{% endblock %}
+{% block head %}
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/codemirror.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/theme/dracula.min.css">
+{% endblock %}
+{% block body %}
+<div class="app-shell">
+  <header class="topbar">
+    <div class="topbar-brand">
+      <div class="brand-mark"><span></span><span></span><span></span></div>
+      <div>
+        <h1>Note-Nest</h1>
+        <p>Tasks, notes &amp; reference files in one workspace</p>
+      </div>
+    </div>
+
+    <div class="topbar-search">
+      <span class="search-icon">⌕</span>
+      <input id="globalSearch" type="search" placeholder="Search tasks, notes, code, and images…" autocomplete="off">
+      <kbd>Ctrl K</kbd>
+    </div>
+
+    <div class="topbar-right">
+      <div class="productivity-pill" title="Completed tasks vs total tasks">
+        <svg viewBox="0 0 40 40" class="score-ring">
+          <circle cx="20" cy="20" r="17" class="score-ring__bg"></circle>
+          <circle cx="20" cy="20" r="17" class="score-ring__fg" id="scoreRingFg"></circle>
+        </svg>
+        <div class="score-text"><strong id="scoreValue">0%</strong><span>focus</span></div>
+      </div>
+      <div class="user-chip"><span class="user-avatar">{{ username[0]|upper }}</span><span>Hi, {{ username }}</span></div>
+      <button class="btn btn--ghost btn--compact theme-toggle" id="themeToggle" type="button" aria-label="Switch to dark theme" title="Switch theme">☾ Dark</button>
+      <button class="btn btn--ghost btn--compact" id="dataToolsBtn" type="button">Data tools</button>
+      <a href="{{ url_for('logout') }}" class="btn btn--ghost btn--compact">Log out</a>
+    </div>
+  </header>
+
+  <nav class="workspace-tabs" aria-label="Workspace sections" role="tablist">
+    <button class="workspace-tab workspace-tab--active" data-tab="tasks" role="tab" aria-selected="true">
+      <span>✓</span> Tasks <b id="taskTabCount">0</b>
+    </button>
+    <button class="workspace-tab" data-tab="notes" role="tab" aria-selected="false" aria-controls="notesBoard">
+      <span>▤</span> Notes <b id="noteTabCount">0</b>
+    </button>
+    <button class="workspace-tab" data-tab="guide" role="tab" aria-selected="false" aria-controls="guidePanel">
+      <span>✦</span> Guide
+    </button>
+  </nav>
+
+  <main class="workspace">
+    <section class="workspace-heading">
+      <div>
+        <p class="eyebrow" id="sectionEyebrow">TODAY'S WORKSPACE</p>
+        <h2 id="sectionTitle">Your tasks</h2>
+        <p class="section-subtitle" id="sectionSubtitle">Keep the next actions visible and easy to finish.</p>
+      </div>
+      <div class="heading-actions">
+        <button class="btn btn--ghost directory-trigger" id="directoryBtn" type="button" title="Open folder tree" aria-label="Open folder tree">
+          <svg class="tree-icon" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M7 5v14M17 6v12M7 9h10M7 15h10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+            <circle cx="7" cy="5" r="2" fill="currentColor"/><circle cx="7" cy="19" r="2" fill="currentColor"/>
+            <circle cx="17" cy="6" r="2" fill="currentColor"/><circle cx="17" cy="18" r="2" fill="currentColor"/>
+          </svg>
+        </button>
+        <button class="btn btn--primary" id="workspaceAddBtn" aria-haspopup="menu" aria-expanded="false">+ Add</button>
+        <div class="add-menu" id="addMenu" role="menu" hidden>
+          <button type="button" role="menuitem" data-add="task"><span class="add-menu-icon">✓</span><span><strong>Task</strong><small>Something to finish</small></span></button>
+          <button type="button" role="menuitem" data-add="note"><span class="add-menu-icon">▤</span><span><strong>Text note</strong><small>Write and organise information</small></span></button>
+          <button type="button" role="menuitem" data-add="code"><span class="add-menu-icon">&lt;/&gt;</span><span><strong>Code snippet</strong><small>Save reusable code with text if needed</small></span></button>
+          <button type="button" role="menuitem" data-add="image"><span class="add-menu-icon">▧</span><span><strong>Image</strong><small>Store a reference image</small></span></button>
+          <button type="button" role="menuitem" data-add="folder"><span class="add-menu-icon">▰</span><span><strong>Folder</strong><small>Organise notes and files</small></span></button>
+        </div>
+      </div>
+    </section>
+
+    <section class="summary-strip" id="summaryStrip">
+      <div class="summary-card">
+        <span class="summary-icon summary-icon--accent">✓</span>
+        <div><strong id="summaryOpen">0</strong><span id="summaryOpenLabel">Open</span></div>
+      </div>
+      <div class="summary-card">
+        <span class="summary-icon summary-icon--warn">!</span>
+        <div><strong id="summaryDue">0</strong><span id="summaryDueLabel">Due today</span></div>
+      </div>
+      <div class="summary-card summary-card--latest">
+        <span class="summary-icon summary-icon--danger">⌁</span>
+        <div class="summary-card__content">
+          <strong id="summaryOverdue">0</strong>
+          <span id="summaryOverdueLabel">Overdue</span>
+          <button type="button" class="summary-card__link" id="summaryLatestLink" hidden></button>
+        </div>
+      </div>
+      <div class="summary-card">
+        <span class="summary-icon summary-icon--info">▤</span>
+        <div><strong id="summaryNotes">0</strong><span id="summaryNotesLabel">Notes</span></div>
+      </div>
+    </section>
+
+    <section class="control-bar" id="taskControls">
+      <div class="filter-group" role="tablist" aria-label="Task status filters">
+        <button class="filter-chip filter-chip--active" data-task-filter="all">All</button>
+        <button class="filter-chip" data-task-filter="active">Active</button>
+        <button class="filter-chip" data-task-filter="today">Today</button>
+        <button class="filter-chip" data-task-filter="overdue">Overdue</button>
+        <button class="filter-chip" data-task-filter="completed">Completed</button>
+      </div>
+      <div class="control-actions">
+        <select id="taskPriorityFilter" class="toolbar-select" aria-label="Filter by priority">
+          <option value="all">All priorities</option><option value="high">High</option><option value="medium">Medium</option><option value="low">Low</option>
+        </select>
+        <select id="taskSort" class="toolbar-select" aria-label="Sort tasks">
+          <option value="smart">Smart order</option><option value="due">Due date</option><option value="priority">Priority</option><option value="newest">Newest</option><option value="title">Title</option>
+        </select>
+        <button class="toolbar-link" id="clearCompletedBtn" hidden>Clear completed</button>
+      </div>
+    </section>
+
+    <section class="control-bar control-bar--notes" id="noteControls" hidden>
+      <div class="filter-group">
+        <button class="filter-chip filter-chip--active" data-note-filter="all">All</button>
+        <button class="filter-chip" data-note-filter="pinned">Pinned Notes</button>
+        <button class="filter-chip" data-note-filter="text">Text</button>
+        <button class="filter-chip" data-note-filter="image">Image</button>
+        <button class="filter-chip" data-note-filter="code">Code</button>
+      </div>
+      <div class="control-actions">
+        <select id="noteFolderFilter" class="toolbar-select" aria-label="Filter notes by folder">
+          <option value="all">All folders</option>
+        </select>
+        <select id="noteSort" class="toolbar-select" aria-label="Sort notes and files">
+          <option value="updated">Recently updated</option><option value="newest">Newest</option><option value="title">Title</option>
+        </select>
+        <label class="layout-label" for="imageLayout" id="imageLayoutLabel" hidden>Image layout</label>
+        <select id="imageLayout" class="toolbar-select" aria-label="Image item layout" hidden><option value="5">Compact</option><option value="4">Cozy</option><option value="3" selected>Comfortable</option><option value="2">Spacious</option></select>
+      </div>
+    </section>
+
+    <section class="directory-bar" id="directoryBar" hidden></section>
+
+    <section id="tasksBoard" class="board"></section>
+    <section id="notesBoard" class="board board--hidden" aria-label="Notes, code, and image files"></section>
+    <input id="imageUploadInput" type="file" accept="image/png,image/jpeg,image/gif,image/webp" multiple hidden>
+
+    <div class="empty-state" id="emptyState" hidden>
+      <div class="empty-state-icon">✦</div>
+      <h3 id="emptyTitle">Nothing here yet</h3>
+      <p id="emptyText">Use the <strong>+ Add</strong> button above to create your first item.</p>
+    </div>
+
+    <!-- Guide: a visual, in-app walkthrough of the real workspace features. -->
+    <section class="guide-panel" id="guidePanel" aria-label="Note-Nest product guide" hidden>
+      <div class="guide-hero">
+        <div class="guide-hero__copy">
+          <span class="guide-kicker"><span class="guide-kicker__spark">✦</span> YOUR QUICK TOUR</span>
+          <h2>A good place to get things done.</h2>
+          <p>Tasks stay in their own space. Your Notes section brings text, code, and image files together with simple type filters. Take a quick tour, then jump straight into the part you need.</p>
+          <div class="guide-hero__actions">
+            <button class="btn btn--primary" type="button" data-guide-action="new-task">Create your first task <span aria-hidden="true">↗</span></button>
+            <span class="guide-time"><span aria-hidden="true">◷</span> 7 quick stops · about 3 min</span>
+          </div>
+        </div>
+        <div class="guide-hero__preview">
+          <div class="guide-preview-window">
+            <div class="guide-preview-top"><span></span><span></span><span></span><small>YOUR WORKSPACE</small></div>
+            <img src="{{ url_for('static', filename='images/guide/workspace-overview.png') }}" alt="Screenshot of the Note-Nest workspace with task cards and summary" loading="lazy">
+            <div class="guide-preview-caption"><span class="guide-preview-caption__dot"></span> One calm space for the moving pieces</div>
+          </div>
+          <span class="guide-float guide-float--one">✓ Small steps</span>
+          <span class="guide-float guide-float--two">▧ Images in Notes</span>
+        </div>
+      </div>
+
+      <div class="guide-section-heading">
+        <div><p class="eyebrow">THE ESSENTIALS</p><h3>Explore the workspace</h3></div>
+        <p>Each stop shows you where to look and what to do.</p>
+      </div>
+
+      <div class="guide-grid">
+        <article class="guide-card" id="guide-tasks">
+          <div class="guide-card__top"><span class="guide-step">01 <i> / TASKS</i></span><span class="guide-card__icon guide-card__icon--task">✓</span></div>
+          <h4>Keep the next action visible</h4>
+          <p>Add a task with a priority, due date, details, and a colour. Tick its checkbox when it is done. Use the filters to focus on Active, Today, or Overdue work.</p>
+          <figure class="guide-shot"><img src="{{ url_for('static', filename='images/guide/task-filters.png') }}" alt="Screenshot showing the task board, status filters, and task cards" loading="lazy"><figcaption>Task board · status filters · priority labels</figcaption></figure>
+          <button class="guide-card__action" type="button" data-guide-action="tasks">Go to tasks <span>→</span></button>
+        </article>
+
+        <article class="guide-card" id="guide-add">
+          <div class="guide-card__top"><span class="guide-step">02 <i> / QUICK ADD</i></span><span class="guide-card__icon guide-card__icon--add">＋</span></div>
+          <h4>Start anything from one place</h4>
+          <p>Use <strong>+ Add</strong> to create a Task, Text note, Code snippet, or Image. In Notes, you can also create Folders to organise your items.</p>
+          <figure class="guide-shot"><img src="{{ url_for('static', filename='images/guide/add-menu.png') }}" alt="Screenshot of the Add menu with Task, Note, and Folder choices" loading="lazy"><figcaption>One menu · three useful starting points</figcaption></figure>
+          <button class="guide-card__action" type="button" data-guide-action="add-menu">Show the Add menu <span>→</span></button>
+        </article>
+
+        <article class="guide-card" id="guide-notes">
+          <div class="guide-card__top"><span class="guide-step">03 <i> / NOTES</i></span><span class="guide-card__icon guide-card__icon--note">▤</span></div>
+          <h4>Build notes your way</h4>
+          <p>Mix <strong>Text</strong> and <strong>Code</strong> blocks in one item. Choose a folder, set a colour, and pin important notes. Each item stays under the type it was created as, even when it contains other block types. Open it to read or edit the full content.</p>
+          <figure class="guide-shot"><img src="{{ url_for('static', filename='images/guide/note-editor.png') }}" alt="Screenshot of the structured note editor with text and code blocks" loading="lazy"><figcaption>Structured note · text and code in one editor</figcaption></figure>
+          <button class="guide-card__action" type="button" data-guide-action="new-note">Create a note <span>→</span></button>
+        </article>
+
+        <article class="guide-card" id="guide-code">
+          <div class="guide-card__top"><span class="guide-step">04 <i> / CODE BLOCKS</i></span><span class="guide-card__icon guide-card__icon--code">&lt;/&gt;</span></div>
+          <h4>Keep code neat and readable</h4>
+          <p>Choose a language for syntax highlighting. Drag the code block's bottom-right corner to resize it. When viewing a saved note, use <strong>Copy</strong> to reuse the snippet.</p>
+          <figure class="guide-shot"><img src="{{ url_for('static', filename='images/guide/code-block.png') }}" alt="Screenshot of the code block with a language selector and resizable editor" loading="lazy"><figcaption>Language selector · highlighted code · resize handle</figcaption></figure>
+          <button class="guide-card__action" type="button" data-guide-action="new-code-note">Try a code note <span>→</span></button>
+        </article>
+
+        <article class="guide-card" id="guide-folders">
+          <div class="guide-card__top"><span class="guide-step">05 <i> / FOLDERS</i></span><span class="guide-card__icon guide-card__icon--folder">▰</span></div>
+          <h4>Give every note a home</h4>
+          <p>Create folders and nest subfolders inside them. Use the breadcrumb bar to move around, or open the directory-tree button to see folders and notes together.</p>
+          <figure class="guide-shot"><img src="{{ url_for('static', filename='images/guide/folder-tree.png') }}" alt="Screenshot of the visual folder tree with nested folders and notes" loading="lazy"><figcaption>Visual directory · nested folders and notes</figcaption></figure>
+          <button class="guide-card__action" type="button" data-guide-action="folders">Explore folders <span>→</span></button>
+        </article>
+
+        <article class="guide-card guide-card--image" id="guide-images">
+          <div class="guide-card__top"><span class="guide-step">06 <i> / IMAGE FILES</i></span><span class="guide-card__icon guide-card__icon--image">▧</span></div>
+          <h4>Keep visual references with your notes</h4>
+          <p>Add screenshots, diagrams, and reference pictures from the Notes section. Use the <strong>Image</strong> filter to find them; the list keeps each item private behind its title until you open it.</p>
+          <div class="guide-image-tabs" role="tablist" aria-label="Image feature guide tabs">
+            <button type="button" class="guide-image-tab guide-image-tab--active" data-image-guide-tab="overview" role="tab" aria-selected="true">Overview</button>
+            <button type="button" class="guide-image-tab" data-image-guide-tab="how" role="tab" aria-selected="false">How It Works</button>
+          </div>
+          <div class="guide-image-panel" id="imageGuideOverview">
+            <figure class="guide-shot"><img src="{{ url_for('static', filename='images/guide/image-library.png') }}" alt="Screenshot preview of image items in the Notes workspace" loading="lazy"><figcaption>Notes workspace · Image filter · title-only file cards</figcaption></figure>
+            <p class="guide-image-caption">Images stay stored separately and are excluded from JSON backups.</p>
+          </div>
+          <div class="guide-image-panel" id="imageGuideHow" hidden>
+            <ol class="guide-how-list">
+              <li><strong>Add</strong><span>In Notes, choose + Add → Image and select PNG, JPG, GIF, or WEBP files.</span></li>
+              <li><strong>Filter</strong><span>Choose Image beside Pinned Notes to list only image files.</span></li>
+              <li><strong>View</strong><span>Only the file title appears in the list. Open an item to see the full-size image.</span></li>
+              <li><strong>Manage</strong><span>Delete an image from its preview. Images are not included in JSON exports.</span></li>
+            </ol>
+          </div>
+          <button class="guide-card__action" type="button" data-guide-action="images">Show images in Notes <span>→</span></button>
+        </article>
+
+        <article class="guide-card" id="guide-search">
+          <div class="guide-card__top"><span class="guide-step">07 <i> / FIND IT FAST</i></span><span class="guide-card__icon guide-card__icon--search">⌕</span></div>
+          <h4>Find things without digging</h4>
+          <p>Search from the top bar to look across tasks and every item in Notes. Narrow results with the Text, Image, and Code filters, or use Pinned Notes to bring important items to the front. Press <kbd>Ctrl</kbd> / <kbd>⌘</kbd> + <kbd>K</kbd> to jump to search.</p>
+          <figure class="guide-shot"><img src="{{ url_for('static', filename='images/guide/search-notes.png') }}" alt="Screenshot of search in the Note-Nest notes workspace" loading="lazy"><figcaption>Global search · filters · sorting</figcaption></figure>
+          <button class="guide-card__action" type="button" data-guide-action="search">Try search <span>→</span></button>
+        </article>
+      </div>
+
+      <section class="guide-shortcuts" aria-label="Keyboard shortcuts">
+        <div><span class="guide-shortcuts__mark">⌘</span><div><strong>Handy shortcuts</strong><p>A few keys make the routine even quicker.</p></div></div>
+        <div class="guide-shortcut"><kbd>Ctrl / ⌘</kbd><b>+</b><kbd>K</kbd><span>Focus search</span></div>
+        <div class="guide-shortcut"><kbd>Ctrl / ⌘</kbd><b>+</b><kbd>N</kbd><span>Open Add menu</span></div>
+        <div class="guide-shortcut"><kbd>Ctrl / ⌘</kbd><b>+</b><kbd>S</kbd><span>Save an open note</span></div>
+      </section>
+      <div class="guide-endnote"><span>✦</span> That's the tour. Your workspace is ready when you are.</div>
+    </section>
+  </main>
+</div>
+
+<!-- Task modal -->
+<div class="modal-overlay" id="taskModalOverlay" hidden>
+  <div class="modal modal--task">
+    <div class="modal-header">
+      <div><p class="eyebrow">TASK</p><h2 id="taskModalTitle">New task</h2></div>
+      <button type="button" class="modal-close" id="taskCloseBtn">×</button>
+    </div>
+    <form id="taskForm">
+      <label>Task title
+        <input type="text" id="taskTitle" required maxlength="120" placeholder="e.g. Finish DBMS assignment">
+      </label>
+      <label>Details <span class="field-hint">optional</span>
+        <textarea id="taskDetails" rows="4" maxlength="1000" placeholder="Add a short checklist, context, or link…"></textarea>
+      </label>
+      <div class="modal-grid-3">
+        <label>Priority<select id="taskPriority"><option value="low">Low</option><option value="medium" selected>Medium</option><option value="high">High</option></select></label>
+        <label>Due date<input type="date" id="taskDueDate"></label>
+        <label>Color
+          <div class="color-picker" id="taskColorPicker"></div>
+        </label>
+      </div>
+      <div class="modal-actions"><button type="button" class="btn btn--ghost" id="taskCancelBtn">Cancel</button><button type="submit" class="btn btn--primary">Save task</button></div>
+    </form>
+  </div>
+</div>
+
+<!-- Note window -->
+<div class="modal-overlay" id="noteModalOverlay" hidden>
+  <div class="note-window" id="noteWindow">
+    <div class="window-titlebar">
+      <div class="window-title-wrap"><span class="window-type-dot" id="windowTypeDot"></span><span class="window-title" id="windowTitleText">New note</span></div>
+      <div class="window-controls">
+        <button type="button" class="win-btn" id="winMinimizeBtn" title="Minimize">−</button>
+        <button type="button" class="win-btn" id="winMaximizeBtn" title="Maximize">□</button>
+        <button type="button" class="win-btn win-btn--close" id="winCloseBtn" title="Close">×</button>
+      </div>
+    </div>
+    <div class="window-body" id="windowBody">
+      <div id="noteViewMode" hidden>
+        <div class="view-topline"><div class="view-meta" id="viewMeta"></div><span class="view-updated" id="viewUpdated"></span></div>
+        <div id="noteViewContent" class="view-content"></div>
+        <div class="modal-actions modal-actions--sticky">
+          <button type="button" class="btn btn--ghost" id="noteDuplicateBtn">Duplicate</button>
+          <button type="button" class="btn btn--danger" id="noteDeleteBtnView">Delete</button>
+          <button type="button" class="btn btn--primary" id="noteEditBtn">Edit note</button>
+        </div>
+      </div>
+
+      <form id="noteForm" hidden>
+        <input type="hidden" id="noteId">
+        <input type="hidden" id="noteKind" value="text">
+        <div class="note-heading-line">
+          <label class="grow">Title<input type="text" id="noteTitle" required maxlength="120" placeholder="e.g. Binary Search Notes"></label>
+          <button type="button" class="pin-toggle" id="notePinBtn" aria-pressed="false" title="Pin note">☆ <span>Pin</span></button>
+        </div>
+        <div class="modal-row note-folder-row">
+          <label class="grow">Folder<select id="noteFolderSelect"><option value="">Unspecified</option></select></label>
+          <button type="button" class="inline-folder-btn" id="noteNewFolderBtn">+ New folder</button>
+        </div>
+        <div class="block-editor-shell">
+          <div id="blockToolbar" class="block-toolbar"></div>
+          <div id="blockEditor" class="block-editor"></div>
+          <div class="editor-footer"><span id="blockCountLabel">1 block</span><span id="wordCountLabel">0 words</span><span class="editor-shortcut">Ctrl/⌘ + S to save</span></div>
+        </div>
+        <label class="color-field">Color<div class="color-picker" id="noteColorPicker"></div></label>
+        <div class="modal-actions modal-actions--sticky"><button type="button" class="btn btn--ghost" id="noteCancelBtn">Cancel</button><button type="submit" class="btn btn--primary">Save note</button></div>
+      </form>
+    </div>
+  </div>
+</div>
+
+<div class="minimized-bar" id="minimizedBar" hidden><button type="button" id="restoreBtn">🗒️ <span id="minimizedTitle">Note</span></button></div>
+
+<!-- Folder directory graph -->
+<div class="modal-overlay directory-overlay" id="directoryOverlay" hidden>
+  <div class="directory-window" role="dialog" aria-modal="true" aria-labelledby="directoryTitle">
+    <div class="directory-header">
+      <div>
+        <p class="eyebrow">NOTE DIRECTORY</p>
+        <h2 id="directoryTitle">Root</h2>
+        <p id="directorySubtitle" class="directory-subtitle">Browse folders and notes as a visual tree.</p>
+      </div>
+      <div class="directory-header-actions">
+        <button type="button" class="btn btn--ghost" id="directoryNewRootBtn">+ Folder</button>
+        <button type="button" class="modal-close" id="directoryCloseBtn" aria-label="Close folder tree">×</button>
+      </div>
+    </div>
+    <div class="directory-breadcrumbs" id="directoryBreadcrumbs"></div>
+    <div class="directory-tree-shell">
+      <div class="directory-tree" id="directoryTree"></div>
+    </div>
+  </div>
+</div>
+
+<!-- Image preview -->
+<div class="modal-overlay image-viewer-overlay" id="imageViewerOverlay" hidden>
+  <div class="image-viewer" role="dialog" aria-modal="true" aria-labelledby="imageViewerTitle">
+    <div class="image-viewer__header"><div><p class="eyebrow">IMAGE PREVIEW</p><h2 id="imageViewerTitle">Image</h2></div><button type="button" class="modal-close" id="imageViewerClose" aria-label="Close image preview">×</button></div>
+    <div class="image-viewer__body"><img id="imageViewerImage" alt="Selected saved image"></div>
+    <div class="image-viewer__footer"><span id="imageViewerMeta"></span><button type="button" class="btn btn--danger" id="imageViewerDelete">Delete image</button></div>
+  </div>
+</div>
+
+<!-- Data management -->
+<div class="modal-overlay" id="dataToolsOverlay" hidden>
+  <div class="modal data-tools-modal" role="dialog" aria-modal="true" aria-labelledby="dataToolsTitle">
+    <div class="modal-header"><div><p class="eyebrow">WORKSPACE DATA</p><h2 id="dataToolsTitle">Backup &amp; restore</h2></div><button type="button" class="modal-close" id="dataToolsClose" aria-label="Close data tools">×</button></div>
+    <p class="data-tools-copy">Export or restore your text notes, code snippets, folders, and tasks using a Note-Nest JSON file. Image files are deliberately excluded from JSON backups.</p>
+    <div class="data-tool-row"><div><strong>Export to JSON</strong><span>Download a backup of your text workspace.</span></div><button type="button" class="btn btn--primary" id="exportJsonBtn">Export JSON</button></div>
+    <div class="data-tool-row"><div><strong>Restore from JSON</strong><span>Replace your tasks, notes, code, and folders. Saved images remain unchanged.</span></div><button type="button" class="btn btn--ghost" id="restoreJsonBtn">Choose file</button></div>
+    <input type="file" id="restoreJsonInput" accept=".json,application/json" hidden>
+    <div class="data-tool-row data-tool-row--danger"><div><strong>Clear All</strong><span>Delete all tasks, notes, code, folders, and saved images.</span></div><button type="button" class="btn btn--danger" id="clearAllBtn">Clear All</button></div>
+    <p class="data-tools-note">Tip: export a JSON backup before clearing data. Image files are not included in that backup.</p>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/codemirror.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/mode/python/python.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/mode/javascript/javascript.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/mode/clike/clike.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/mode/xml/xml.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/mode/css/css.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/mode/htmlmixed/htmlmixed.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/mode/sql/sql.min.js"></script>
+<script src="{{ url_for('static', filename='js/main.js') }}"></script>
+{% endblock %}
